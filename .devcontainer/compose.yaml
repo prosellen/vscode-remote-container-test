@@ -1,0 +1,8 @@
+services:
+  workspace:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile.${BMAD_STACK:-node}
+    volumes:
+      - ..:/workspaces/project:cached
+    command: sleep infinity
