@@ -2,7 +2,27 @@ services:
   workspace:
     build:
       context: ..
-      dockerfile: .devcontainer/Dockerfile.${BMAD_STACK:-node}
+      dockerfile: .devcontainer/Dockerfile.base
+
+    # Compose loads variables automatically from .env in the same folder
+    env_file:
+      - .env
+
+    # Sane defaults per User-Container (overrideable via .env)
+    cpus: "${BMAD_CPUS:-1.0}"
+    mem_limit: "${BMAD_MEM_LIMIT:-2g}"
+    pids_limit: ${BMAD_PIDS_LIMIT:-512}
+
+    ulimits:
+      nofile:
+        soft: 1024
+        hard: 1048576
+
+    init: true
+    security_opt:
+      - no-new-privileges:true
+
     volumes:
       - ..:/workspaces/project:cached
+
     command: sleep infinity
