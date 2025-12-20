@@ -3,7 +3,7 @@
   "dockerComposeFile": "compose.yaml",
   "service": "workspace",
   "workspaceFolder": "/workspaces/project",
-  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
 
   "initializeCommand": "bash -lc 'set -e; bash /workspaces/project/bootstrap/select-stack.sh || true; STACK=\"${BMAD_STACK:-}\"; if [ -z \"$STACK\" ] && [ -f /workspaces/project/.bmad-stack ]; then STACK=$(cat /workspaces/project/.bmad-stack | tr -d \"\\r\\n\\t \"); fi; if [ -z \"$STACK\" ]; then STACK=node; fi; mkdir -p /workspaces/project/.devcontainer; printf \"BMAD_STACK=%s\\n\" \"$STACK\" > /workspaces/project/.devcontainer/.env; echo \"Devcontainer stack selected: $STACK\"'",
   "postCreateCommand": "bash .devcontainer/scripts/postCreate.sh",
