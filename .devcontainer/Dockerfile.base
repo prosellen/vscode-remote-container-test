@@ -1,13 +1,12 @@
 FROM mcr.microsoft.com/devcontainers/base:ubuntu-24.04
 
-ARG BMAD_STACK=node
-
 RUN apt-get update && apt-get install -y \
     ca-certificates curl git jq unzip \
   && rm -rf /var/lib/apt/lists/*
 
 # Optional: common utils, nicer shell, etc.
-RUN usermod -s /bin/bash vscode
+USER_NAME="${REMOTE_USER:-${USER}}"
+RUN if id -u "$USER_NAME" >/dev/null 2>&1; then usermod -s /bin/bash "$USER_NAME"; fi
 
 # Stack-specific deps can be installed in postCreate OR via multi-stage/conditional,
 # keep base minimal.
