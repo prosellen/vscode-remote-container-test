@@ -16,7 +16,7 @@ fi
 
 SRC="${ROOT}/stacks/${STACK}"
 if [[ ! -d "${SRC}" ]]; then
-  echo "Unknown BMAD_STACK '${STACK}'. Valid: node, python, java"
+  echo "Unknown BMAD_STACK '${STACK}'. Valid: node, python, java, csharp"
   exit 0
 fi
 
