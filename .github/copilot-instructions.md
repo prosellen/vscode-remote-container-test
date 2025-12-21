@@ -1,6 +1,6 @@
 # BMAD PoC Workspace - Multi-Stack Development Container
 
-# Conetxt
+# Context
 
 We are testing the BMAD-Method for Spec-Driven Development (SDD). The goal of this initiative is to see if we can enable non-technical staff to built proof of concepts with the BMAD method.
 
@@ -11,58 +11,105 @@ To lower the barrier of entry, we are not going to force our users to install ru
 The goal of this project is to create a blueprint for Docker Dev Containers that run on an Azure VM.
 The Dev Container should support multiple stacks (Node.js, Python, Java, etc.) and allow the user to select their desired stack as part of the BMAD Method. The container should be lightweight, easy to use, and provide all necessary tools and dependencies for the selected stack.
 
-### Base Dev Contiainer Container Image
+### Base Dev Container Image
 
 Out of the box, the Dev Container will be a vanilla Ubuntu 24LTS container (matching the host system) with only basic tools installed (curl, git, bash, etc.).
 
 ### Stack Selection
 
-As part of the BMAD-Method, the user will be adviced which development stack would best serve his needs. He/she can then install one of several stacks (e.g. C#, Java, Node.js, Python, etc.) into the Dev Container using a simple script. Each stack will come with a predefined set of tools, libraries, and project structure (skeleton) to get started quickly.
+As part of the BMAD-Method, the user will be advised which development stack would best serve their needs. They can then install one of several stacks (e.g. C#, Java, Node.js, Python) into the Dev Container using a simple script. Each stack comes with a predefined set of tools, libraries, and project structure (skeleton) to get started quickly.
 
-### Selecting / Switching Stacks
+### VM Access & Repo
 
-The user can select or switch stacks by running the bootstrap script with the desired stack as argument. For example, to switch to the Python stack, the user would run:
-
-```bash
-bash bootstrap/init-workspace.sh python
-```
-
-Switching stacks will copy the relevant skeleton files into the workspace and install necessary dependencies. Existing files will not be overwritten to prevent data loss.
+- Users connect via VS Code "Remote-SSH" to the Azure VM.
+- This repo is used to pre-provision each user's Dev Container on the VM.
+- Each user runs their own isolated container on the VM.
+- Users should have a minimal VS Code setup with required extensions (Remote-SSH, Remote-Containers).
 
 ## Architecture Overview
 
-This is a **multi-stack development environment** that dynamically switches between Node.js, Python, and Java stacks using VS Code Dev Containers. The architecture uses:
+This is a **multi-stack development environment** that starts from a single base Dev Container image and applies the chosen stack via scripts and skeleton files. The architecture uses:
 - **Docker Dev Containers**: Isolated development environments defined via `.devcontainer/` folder
-- **Dynamic Stack Selection**: Users can choose their stack (e.g. Node.js, Python, Java) via scripts before or during their development session
+- **Stack Selection via Scripts**: Users choose their stack (Node.js, Python, Java, C#) using `bootstrap/init-workspace.sh` or `.bmad-stack`/`.env`; the base image remains the same
 - **Stack Skeletons**: Predefined project structures and files for each stack under `stacks/` directory
 - **Bootstrap Script**: `bootstrap/init-workspace.sh` to initialize workspace with selected stack
-- **Resource controls**: Container limits are configurable via `BMAD_CPUS`, `BMAD_MEM_LIMIT`, and `BMAD_PIDS_LIMIT` environment variables
+- **Top-level .env**: Use a repo-level `.env` to set `BMAD_STACK` and related variables; Compose auto-loads it.
 
 ## Critical Files
 
-- **[.devcontainer/devcontainer.json](.devcontainer/devcontainer.json)**: Uses `initializeCommand` to run stack selection BEFORE container build
-- **[.devcontainer/compose.yaml](.devcontainer/compose.yaml)**: References `Dockerfile.${BMAD_STACK:-node}` dynamically
-- **[bootstrap/select-stack.sh](bootstrap/select-stack.sh)**: Copies files from `stacks/${STACK}/` using `rsync --ignore-existing` (won't overwrite)
-- **[.devcontainer/scripts/postCreate.sh](.devcontainer/scripts/postCreate.sh)**: Runs after container creation to finalize setup
-- **[.devcontainer/scripts/doctor.sh](.devcontainer/scripts/doctor.sh)**: Validates environment setup and resource limits
-- **[stacks/](stacks/)**: Contains skeleton files for each supported stack (node, python, java)
-- **[bootstrap/init-workspace.sh](bootstrap/init-workspace.sh)**: Initializes workspace with selected stack (called manually)
-- **[.devcontainer/scripts/postStart.sh](.devcontainer/scripts/postStart.sh)**: Runs after container start 
+- **[bootstrap/init-workspace.sh](bootstrap/init-workspace.sh)**: Initializes the workspace with the selected stack and writes `.bmad-stack`.
+- **[bootstrap/select-stack.sh](bootstrap/select-stack.sh)**: Copies files from `stacks/${STACK}/` using `rsync --ignore-existing` (won't overwrite existing files).
+- **[stacks/](stacks/)**: Contains skeleton files for supported stacks (node, python, java, csharp).
+- Optional (planned Dev Container integration):
+	- **[.devcontainer/devcontainer.json](.devcontainer/devcontainer.json)**: When present, runs stack selection before container build.
+	- **[.devcontainer/compose.yaml](.devcontainer/compose.yaml)**: Builds from a single base image `Dockerfile.base`; stack applied via scripts.
+	- **[.devcontainer/scripts/postCreate.sh](.devcontainer/scripts/postCreate.sh)** and **[.devcontainer/scripts/postStart.sh](.devcontainer/scripts/postStart.sh)**: Finalize and validate environment setup.
+	- **[.devcontainer/scripts/doctor.sh](.devcontainer/scripts/doctor.sh)**: Validates environment setup.
 
 ## Key Conventions
 
-- **Initialization is idempotent**: `.bmad-initialized` prevents re-copying skeleton files (delete to force re-init)
-- **Stack skeletons expected**: Code references `stacks/` directory that doesn't exist yet - create `stacks/{node,python,java}/` with starter files
-- **Environment variable flow**: Host → `.devcontainer/.env` → Docker Compose → container environment
+- **Initialization is idempotent**: `.bmad-initialized` prevents re-copying skeleton files (delete to force re-init).
+- **Stack skeletons present**: The `stacks/` directory is provided with minimal skeletons for `node`, `python`, `java`, and `csharp`.
+- **Environment variable flow**: Host → top-level `.env` → Docker Compose → container environment.
+- **Container user**: The container should run as the SSH user. Consider removing `remoteUser` in Dev Container configs and `USER` lines in Dockerfiles, or adjust to match your username.
 
-## Development Commands
+## Onboarding Steps
+
+1. Connect to the VM using VS Code "Remote-SSH".
+2. Clone this repo into your home directory on the VM.
+3. Set your desired stack via one of:
+	 - `bash bootstrap/init-workspace.sh <node|python|java|csharp>` (creates `.bmad-stack`, resets `.bmad-initialized`)
+	 - `echo "<stack>" > .bmad-stack`
+	 - Add `BMAD_STACK=<stack>` to top-level `.env`
+4. If using Dev Containers, rebuild to apply changes: VS Code → Command Palette → "Dev Containers: Rebuild Container".
+5. If Dev Container scripts are present, `.devcontainer/scripts/postStart.sh` will run; check health via `bash .devcontainer/scripts/doctor.sh`.
+6. Start developing inside your isolated container.
+
+## Stack Selection
+
+Priority for stack detection:
+1. `BMAD_STACK` from top-level `.env`
+2. `.bmad-stack` file in repo root
+3. Default: `node`
+
+Initialization copies skeleton files from `stacks/<stack>/` into the workspace (no overwrite), then writes `.bmad-initialized`.
+
+## Stacks: Minimal Skeletons
+
+Available under `stacks/` (users can add dependencies as needed):
+
+- Node.js (`stacks/node`): `package.json`, `src/index.js` (hello-world starter)
+- Python (`stacks/python`): `pyproject.toml` (optional), `src/app.py` (hello-world starter)
+- Java (`stacks/java`): `pom.xml` (minimal Maven project), `src/main/java/App.java` (hello-world main)
+- C# (`stacks/csharp`): `bmad-app.csproj` (minimal console app), `Program.cs` (hello-world main)
+
+### Quick Try Commands
+
+Run these directly from the repo root to test each skeleton:
 
 ```bash
-# Check environment setup
-bash .devcontainer/scripts/doctor.sh
+# Node
+node stacks/node/src/index.js
 
-# Resource limits (set before container build)
-export BMAD_CPUS=2.0
-export BMAD_MEM_LIMIT=4g
-export BMAD_PIDS_LIMIT=1024
+# Python
+python stacks/python/src/app.py
+
+# Java (compile then run)
+javac stacks/java/src/main/java/App.java && \
+  (cd stacks/java/src/main/java && java App)
+
+# C# (requires .NET SDK)
+dotnet run --project stacks/csharp/bmad-app.csproj
 ```
+
+Note: The environment starts from a single base Dockerfile. Stack-specific tools and files are applied via the initialization scripts and skeletons.
+
+## Rebuild & Reset
+
+- To reset/reinitialize skeletons, delete `.bmad-initialized` and rebuild the container.
+- To switch stacks, update `.bmad-stack` or `.env`, run `bootstrap/init-workspace.sh <stack>`, then rebuild container.
+
+## Notes
+
+- Resource limits (`BMAD_CPUS`, `BMAD_MEM_LIMIT`, `BMAD_PIDS_LIMIT`) are intentionally not documented yet.
+- Ensure the container runs as your SSH user. Consider removing `remoteUser` in [devcontainer.json](.devcontainer/devcontainer.json) and `USER` lines in Dockerfiles, or adjust to match your username.
